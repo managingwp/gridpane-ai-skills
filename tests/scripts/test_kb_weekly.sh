@@ -306,12 +306,25 @@ grep -q 'Fixture release v1' <<<"$body" || fail "the report does not list the ne
 grep -q 'January 2nd 2026' <<<"$body" || fail "the report does not show the release date"
 grep -q 'wp-cli: skills/gridpane-wordpress/SKILL.md:4' <<<"$body" \
     || fail "the report does not name the skill file the topic touches"
+grep -q "show ID --cache $CACHE/changelog --snapshot 2026-01-02" <<<"$body" \
+    || fail "the show command does not name the weekly cache and snapshot: $(grep 'show ID' <<<"$body")"
 jq -e '.changelog == 2' <<<"$RUN_OUT" >/dev/null || fail "the summary does not count the entries: $RUN_OUT"
 jq -e '.count == 2' "$STATE/changelog-baseline.json" >/dev/null \
     || fail "a delivered report did not advance the changelog baseline"
 jq -e '.changelog.status == "ok" and .changelog.new == 2' "$STATE/last-run.json" >/dev/null \
     || fail "last-run.json does not record the changelog half"
 ok "new changelog entries alone send a report and advance the changelog baseline"
+
+# Every entry is listed, however many: the baseline moves past all of them.
+reset
+mkdir -p "$STATE"
+cp "$BASE" "$STATE/baseline-manifest.json"
+FIXTURE_CL_NEW=45 run_weekly "$BASE"
+[[ "$RUN_STATUS" -eq 0 ]] || fail "a 45-entry changelog run exited $RUN_STATUS: $RUN_ERR"
+[[ "$(grep -c '^  January 2nd 2026  Fixture release v' "$SENT/body")" -eq 45 ]] \
+    || fail "the report did not list all 45 entries"
+grep -q 'more entries' "$SENT/body" && fail "the report still truncates the entry list"
+ok "the report lists every new changelog entry"
 
 # --- changelog failure is reported, not fatal --------------------------------
 

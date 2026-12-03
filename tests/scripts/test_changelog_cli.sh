@@ -105,6 +105,19 @@ grep -q 'count guard' "$WORK/err" || fail "the count guard did not explain itsel
     || fail "a truncated refresh left a snapshot behind"
 ok "the count guard refuses a truncated refresh"
 
+# A run short of the API's total is refused even when it beats the old count:
+# a page lost mid-scrape must not pass because the changelog grew.
+jq '.total = 10' "$WORK/page.json" > "$WORK/partial.json"
+set +e
+"$CLI" refresh --no-publish --cache "$CACHE" --prev-manifest "$WORK/baseline.json" \
+    --scraper-arg --changelog-json --scraper-arg "$WORK/partial.json" >/dev/null 2>"$WORK/err"; rc=$?
+set -e
+[[ "$rc" -eq 1 ]] || fail "a partial refresh exited $rc, expected 1"
+grep -q 'API reports 10' "$WORK/err" || fail "the partial refresh did not name the API total"
+[[ "$(find "$CACHE" -mindepth 1 -maxdepth 1 -type d -name '20*' | wc -l)" -eq 1 ]] \
+    || fail "a partial refresh left a snapshot behind"
+ok "refresh refuses a scrape short of the API total even when the count grew"
+
 # --- new ---------------------------------------------------------------------
 
 out="$("$CLI" new --json "${common[@]}" 2>/dev/null)"

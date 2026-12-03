@@ -19,9 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Offline test: `tests/scripts/test_changelog_cli.sh` (run in CI).
 - `scrape-changelog.sh --bodies DIR`: entry text, markup stripped, one file per
   entry, for keyword matching. The committed digest is unchanged.
+- `scrape-changelog.sh --strict`: a failed page, or a full run that fetches fewer
+  items than the API's `total`, is an error instead of a warning. The changelog
+  CLI always uses it, so a lost page cannot pass the count guard just because the
+  changelog grew.
 - `gridpane-kb-weekly.sh` adds a "GridPane changelog" section to the weekly
   report, with its own baseline (`state/changelog-baseline.json`, seeded from the
-  committed digest). New entries alone send the report; a changelog failure is
+  committed digest). It lists every new entry, with no cap, and a `show` command
+  naming the weekly cache and snapshot. New entries alone send the report; a changelog failure is
   reported, never fatal, and keeps its baseline. `--no-changelog`,
   `--changelog-cli` and `--changelog-cache` options.
 - `gridpane-kb-refresh` covers the changelog: §"The changelog" workflow,

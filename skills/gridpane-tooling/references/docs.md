@@ -407,7 +407,9 @@ skills/gridpane-tooling/scripts/scrape-changelog.sh \
   --changelog-json fixture-page.json --out /tmp/changelog.json
 ```
 
-`--bodies DIR` also writes each entry's text, markup stripped, to
+`--strict` turns a failed page, or a full run that fetches fewer items than the
+API's reported `total`, into an error instead of a warning; use it whenever the
+output replaces an earlier digest. `--bodies DIR` also writes each entry's text, markup stripped, to
 `DIR/<id>.txt`. Point it at a gitignored cache only. The refresh loop does this
 through `scripts/gridpane-changelog.sh` (check, refresh, new, affected, show),
 which maps each new entry to the skill files its topics touch using

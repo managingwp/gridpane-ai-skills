@@ -186,8 +186,12 @@ working-tree digest. Commit the refreshed digest to move the baseline.
 
 **Snapshots.** `out/gridpane-changelog-cache/<YYYY-MM-DD>/manifest.json` (the
 digest) and `entries/<id>.txt` (entry text, markup stripped). Gitignored and
-regenerable. The count guard refuses a refresh with fewer entries than the newest
-snapshot (or the baseline), so a page that failed mid-run cannot shrink the digest.
+regenerable. Two guards protect the digest. The scraper runs with `--strict`, so a
+page that fails to fetch, or a run that fetches fewer items than the API's reported
+`total`, is an error rather than a smaller digest; this catches a lost page even
+when the changelog has grown past the old count. The count guard then refuses a
+refresh with fewer entries than the newest snapshot (or the baseline), in case the
+API under-reports its own total.
 
 **`affected` output.** TSV `entry_id<TAB>topic<TAB>file:line<TAB>hits`, one row per
 topic and file, densest file first, at most `--top N` files per topic (default 3,
@@ -205,7 +209,9 @@ reuses the entry pattern). An entry that should have matched and landed in
 **Weekly.** `scripts/gridpane-kb-weekly.sh` runs `refresh --no-publish` and
 `affected --json` into its own cache (`out/gridpane-kb-weekly/changelog-cache/`)
 against its own baseline (`state/changelog-baseline.json`, seeded from the
-committed digest), and adds a "GridPane changelog" section to the same email. New
-entries alone are enough to send it. A changelog failure is reported in the
+committed digest), and adds a "GridPane changelog" section to the same email that
+lists every new entry (no cap: the baseline moves past all of them) and a `show`
+command naming the weekly cache and snapshot. New entries alone are enough to send
+it. A changelog failure is reported in the
 subject and body, never fatal to the KB half, and keeps the changelog baseline.
 `--no-changelog` skips it.

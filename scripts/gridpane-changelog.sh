@@ -260,7 +260,7 @@ cmd_status() {
 cmd_check() {
     local base n
     base="$(resolve_baseline)"
-    run_scraper --max-pages 1 --per-page "$CHECK_PAGE" --out "$WORK/head.json" 2>"$WORK/scrape.err" \
+    run_scraper --strict --max-pages 1 --per-page "$CHECK_PAGE" --out "$WORK/head.json" 2>"$WORK/scrape.err" \
         || { cat "$WORK/scrape.err" >&2; die "changelog request failed"; }
     jq -e '.entries | length > 0' "$WORK/head.json" >/dev/null \
         || die "the changelog returned no entries: refusing to report 'nothing new'"
@@ -288,7 +288,10 @@ cmd_refresh() {
     rm -rf "$tmp"
     mkdir -p "$tmp/entries"
     log "indexing the changelog into $CACHE/$name"
-    if ! run_scraper --out "$tmp/manifest.json" --bodies "$tmp/entries" 2>"$WORK/scrape.err"; then
+    # --strict: a page that fails, or a run short of the API's total, is an
+    # error rather than a smaller digest. The count guard below is the second
+    # line of defence, for an API that under-reports its own total.
+    if ! run_scraper --strict --out "$tmp/manifest.json" --bodies "$tmp/entries" 2>"$WORK/scrape.err"; then
         cat "$WORK/scrape.err" >&2
         rm -rf "$tmp"
         die "scrape failed; nothing published"

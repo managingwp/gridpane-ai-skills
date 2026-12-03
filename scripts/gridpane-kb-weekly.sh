@@ -287,6 +287,8 @@ write_report() {
 
 # The changelog half of the report: one block per new entry, newest first, with
 # its release date, tags, matched topics and the densest skill files per topic.
+# Every new entry is listed: the baseline advances past all of them once the
+# report is delivered, so an entry left out here would never be reported.
 write_changelog_section() {
     printf '\nGridPane changelog\n'
     case "$CL_STATUS" in
@@ -299,16 +301,21 @@ write_changelog_section() {
     jq -r '
         "  \(.counts.entries) new entries since \(.baseline[0:10]) (\(.counts.mapped) mapped to skill topics, \(.counts.unmapped) unmapped)",
         (if .counts.entries == 0 then "  (none)" else empty end),
-        (.entries[0:40][] |
+        (.entries[] |
             "  \(if .released != "" then .released else .published_at[0:10] end)  \(.title)  [\(.tags | join(", "))]",
             "    id \(.id)",
             (if (.topics | length) == 0 then "    topics: (none matched: read it, then extend changelog-topics.tsv if it matters)"
              else "    topics: \(.topics | join(", "))" end),
-            (.refs | group_by(.topic)[] | "      \(.[0].topic): \(map("\(.file):\(.line)") | join(", "))")),
-        (if .counts.entries > 40 then "  (+\(.counts.entries - 40) more entries)" else empty end)' "$CL_JSON"
-    printf '  Read an entry: scripts/gridpane-changelog.sh show ID. Topic matches are\n'
-    printf '  keyword hints, not proof a skill is wrong: confirm against the KB or a\n'
-    printf '  server before editing a fact.\n'
+            (.refs | group_by(.topic)[] | "      \(.[0].topic): \(map("\(.file):\(.line)") | join(", "))"))' "$CL_JSON"
+    # The entry text lives in this run's cache and snapshot, not in the manual
+    # refresh cache, so the command names both.
+    local cache_arg snap
+    cache_arg="${CHANGELOG_CACHE#"$ROOT"/}"
+    snap="$(jq -r '.snapshot // ""' "$CL_JSON")"
+    printf '  Read an entry (from the checkout):\n'
+    printf '    scripts/gridpane-changelog.sh show ID --cache %q --snapshot %q\n' "$cache_arg" "$snap"
+    printf '  Topic matches are keyword hints, not proof a skill is wrong: confirm\n'
+    printf '  against the KB or a server before editing a fact.\n'
 }
 
 # Distinct articles per status, for the header line.
