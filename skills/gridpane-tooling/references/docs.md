@@ -407,10 +407,21 @@ skills/gridpane-tooling/scripts/scrape-changelog.sh \
   --changelog-json fixture-page.json --out /tmp/changelog.json
 ```
 
+`--bodies DIR` also writes each entry's text, markup stripped, to
+`DIR/<id>.txt`. Point it at a gitignored cache only. The refresh loop does this
+through `scripts/gridpane-changelog.sh` (check, refresh, new, affected, show),
+which maps each new entry to the skill files its topics touch using
+`references/changelog-topics.tsv`. See `gridpane-kb-refresh` and its
+`references/pipeline.md` §"Changelog".
+
 Notes:
 
 - The digest carries only metadata (title, date, tags, stable entry `id`); the
-  full entry text stays in the source.
+  full entry text stays in the source, or in the gitignored cache with `--bodies`.
+- `published_at` is when the entry was posted, not when the release shipped:
+  GridPane can post a backlog at once (verified 2026-12-03: 42 entries posted
+  together, released between 2026-10-01 and 2026-12-03). The release date is in
+  the entry text.
 - The SPA exposes **no per-entry deep link** (verified 2026-10-19: navigating to
   `/changelog/{id}` renders the feedback feed, not the entry). The manifest's
   `source` is the changelog index; entries are identified by `id`.

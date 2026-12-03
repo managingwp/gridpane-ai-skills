@@ -152,13 +152,13 @@ Shipped with the skills and used by them:
 | `gp-api.sh` | `gridpane-api` | Thin request wrapper for the GridPane API; token from `GRIDPANE_API_TOKEN` |
 | `gp-inventory.sh` | `gridpane-api` | Server and site inventory export |
 | `scrape-docs.sh` | `gridpane-tooling` | Index, search and extract the GridPane Knowledge Base (WordPress REST feed, sitemap fallback). Maintainer tooling — see `skills/gridpane-tooling/references/docs.md` |
-| `scrape-changelog.sh` | `gridpane-tooling` | Changelog digest from Upvoty's public JSON API |
+| `scrape-changelog.sh` | `gridpane-tooling` | Changelog digest from Upvoty's public JSON API (`--bodies` for entry text in a gitignored cache) |
 
 Every script takes `--help`. `tests/scripts/*.sh` are the offline test suites; they are not part of an install and touch no network (the KB and snapshot cases run against a loopback fixture server).
 
 ### Weekly KB report
 
-`scripts/gridpane-kb-weekly.sh` is the unattended half of the refresh loop. It indexes the KB into its own cache under the gitignored `out/gridpane-kb-weekly/`, compares the result with the baseline the last delivered report acknowledged, and emails the articles a person should read: the `file:line` that cites each one, the articles nothing cites, and the caveat that a body-hash change may be markup only. It edits nothing, commits nothing and never touches `skills/gridpane-tooling/references/docs-manifest.json`, so a scheduled run and a manual refresh cannot race. No article changed means no email; a scrape or delivery failure always sends one.
+`scripts/gridpane-kb-weekly.sh` is the unattended half of the refresh loop. It indexes the KB into its own cache under the gitignored `out/gridpane-kb-weekly/`, compares the result with the baseline the last delivered report acknowledged, and emails the articles a person should read: the `file:line` that cites each one, the articles nothing cites, and the caveat that a body-hash change may be markup only. The same run checks the GridPane changelog through `scripts/gridpane-changelog.sh` against its own baseline and adds a section listing each new entry, its release date, the topics it touches and the skill files that cover them (`--no-changelog` skips it). It edits nothing, commits nothing and never touches `skills/gridpane-tooling/references/docs-manifest.json`, so a scheduled run and a manual refresh cannot race. No article changed and no new changelog entry means no email; a scrape or delivery failure always sends one.
 
 Mail goes through the configured `send-email` transport, which owns the recipient. The script has no address option, so a scheduled run cannot mail anywhere else:
 

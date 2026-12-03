@@ -10,6 +10,8 @@ should_trigger:
   - "how do I check whether the knowledge base changed since our last snapshot"
   - "rebuild the docs manifest and tell me which references to fix"
   - "is our kb snapshot stale"
+  - "check the gridpane changelog for anything that affects our skills"
+  - "gridpane shipped a new scripts release, do any skills need updating"
 
 should_not_trigger:
   - "what gp command clears the fastcgi cache for a site"

@@ -1,0 +1,35 @@
+# changelog-topics.tsv - map GridPane changelog wording to the skill text it can make stale.
+#
+# Read by scripts/gridpane-changelog.sh affected. One topic per line, three
+# TAB-separated columns:
+#
+#   topic        short name shown in reports
+#   entry_regex  case-insensitive ERE matched against a changelog entry's text
+#   skill_regex  case-insensitive ERE matched against skills/**/*.md; "-" reuses entry_regex
+#
+# Keep patterns specific: a topic that matches every entry (or every skill file)
+# hides the signal. When an entry lands in "unmapped" and should not have, add or
+# widen a topic here rather than grepping by hand. Lines starting with # are ignored.
+wp-cli	wp-cli|wp doctor|wp profile	\bwp-cli\b|\bwp (doctor|profile|login|cron|cache)\b
+gp-cli	\bgp (site|stack|conf|php|ssl|backups?|wp|fix|mysql)\b|\bgp cli\b|\bgp command	\bgp (site|stack|conf|php|ssl|backups?|wp|fix|mysql)\b
+php	\bphp[ -]?(fpm|[0-9]\.[0-9]+)|php version|php switch|\bphp\.ini\b|max_children	php-fpm|\bphp ?[0-9]\.[0-9]+|php version|max_children|php\.ini
+nginx	\bnginx\b	\bnginx\b
+openlitespeed	openlitespeed|\bols\b|litespeed|lsphp	openlitespeed|\bols\b|lsphp
+waf	modsec|\bwaf\b|\b[67]g\b|firewall	modsec|\b[67]g\b|\bwaf\b
+fail2ban	fail2ban|banned|ip ban	fail2ban
+ssl	\bssl\b|certificate|let'?s ?encrypt|\bacme\b|\btls\b	\bssl\b|certificate|letsencrypt|let's encrypt|\bacme\b
+backups	backup|restore|snapshot	\bbackups?\b|\brestore\b
+redis	redis|object cache	redis|object cache
+page-cache	fastcgi|page cach|nginx cache|cache purg|nginx-helper	fastcgi|page cache|nginx-helper|cache purge
+database	mysql|mariadb|percona|database|phpmyadmin	mysql|mariadb|phpmyadmin
+cloudflare	cloudflare	cloudflare
+sftp-users	\bsftp\b|system user|\bssh\b	\bsftp\b|system user
+cron	\bcron\b|wp-cron|gpcron	\bcron\b|wp-cron
+staging	staging|clone|push to live	staging|\bclone\b
+monitoring	\bmonit\b|monitoring|netdata|server stats	\bmonit\b|monitoring
+rest-api	\brest api\b|\bapi\b|api token|webhook	gridpane api|\bapi token\b|/oauth/api|GRIDPANE_API_TOKEN
+os	ubuntu|\bkernel\b|\bapt\b	ubuntu
+hardening	hardening|open_basedir|isolation|permissions	hardening|open_basedir|permissions
+smtp	\bsmtp\b|mail ?server|postfix|email deliver	\bsmtp\b|postfix
+dns-domains	\bdns\b|domain (route|alias)|primary domain|redirect	\bdns\b|domain alias|primary domain
+logs	\blogs?\b|log viewer|access log|error log	access\.log|error\.log|\blogs? tab\b

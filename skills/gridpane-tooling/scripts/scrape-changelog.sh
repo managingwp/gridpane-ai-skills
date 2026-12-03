@@ -23,6 +23,7 @@ OUT=""
 PER_PAGE=100
 MAX_PAGES=0
 LIMIT=0
+BODIES=""
 UA="gridpane-ai-skills-changelog-scraper/1.0 (+https://github.com/managingwp/gridpane-ai-skills)"
 
 usage() {
@@ -42,6 +43,9 @@ Options:
   --per-page N         Items per API page (default ${PER_PAGE})
   --max-pages N        Stop after N pages (default: all)
   --limit N            Keep only the first N entries (default: all)
+  --bodies DIR         Also write each entry's text, tags stripped, to
+                       DIR/<id>.txt. Keep DIR in a gitignored cache: entry text
+                       is GridPane's prose and is never committed
   -h, --help           Show this help and exit
 
 Exit status: 0 on success, 2 on usage error, 1 on failure.
@@ -62,6 +66,7 @@ while [[ $# -gt 0 ]]; do
         --per-page)      PER_PAGE="${2:?--per-page needs a value}"; shift 2 ;;
         --max-pages)     MAX_PAGES="${2:?--max-pages needs a value}"; shift 2 ;;
         --limit)         LIMIT="${2:?--limit needs a value}"; shift 2 ;;
+        --bodies)        BODIES="${2:?--bodies needs a value}"; shift 2 ;;
         -h|--help)       usage; exit 0 ;;
         *) log "error: unknown option: $1"; usage >&2; exit 2 ;;
     esac
@@ -74,15 +79,43 @@ append_page() {
     jq -c '.items[] | {id, title, published_at: .publishedAt, tags: ([.tags[]?.label])}'
 }
 
+# Plain text of every entry on one page, one JSON line per entry, for --bodies.
+# Block tags become line breaks, the rest is dropped, and the common entities are
+# decoded. Good enough to match keywords against; not meant for display.
+page_bodies() {
+    jq -c '.items[] | {id, text: ("# " + (.title // "") + "\n\n" + ((.content // "")
+        | gsub("<(br|/p|/li|/h[1-6]|/div)[^>]*>"; "\n"; "i")
+        | gsub("<[^>]+>"; "")
+        | gsub("&nbsp;"; " ") | gsub("&amp;"; "&") | gsub("&lt;"; "<")
+        | gsub("&gt;"; ">") | gsub("&quot;"; "\"") | gsub("&#0?39;"; "\u0027")
+        | gsub("\n[ \t]+"; "\n") | gsub("\n{3,}"; "\n\n")))}'
+}
+
+write_bodies() {
+    [[ -n "$BODIES" ]] || return 0
+    local line id
+    while IFS= read -r line; do
+        id="$(jq -r '.id' <<<"$line")"
+        [[ "$id" =~ ^[A-Za-z0-9-]+$ ]] || { log "warning: skipped body with odd id: $id"; continue; }
+        [[ -f "$BODIES/$id.txt" ]] && continue
+        jq -r '.text' <<<"$line" > "$BODIES/$id.txt"
+    done < <(page_bodies)
+}
+
 ENTRIES="$(mktemp)"
 DEDUP="$(mktemp)"
 LIMITED="$(mktemp)"
 FINAL="$(mktemp)"
 trap 'rm -f "$ENTRIES" "$DEDUP" "$LIMITED" "$FINAL"' EXIT
 
+if [[ -n "$BODIES" ]]; then
+    mkdir -p "$BODIES" || die "cannot create --bodies directory: $BODIES"
+fi
+
 if [[ -n "$CHANGELOG_JSON" ]]; then
     [[ -f "$CHANGELOG_JSON" ]] || die "changelog file not found: $CHANGELOG_JSON"
     append_page < "$CHANGELOG_JSON" >> "$ENTRIES"
+    write_bodies < "$CHANGELOG_JSON"
 else
     if [[ -n "$PORTAL_CONFIG" && -f "$PORTAL_CONFIG" ]]; then
         portal_json="$(cat "$PORTAL_CONFIG")"
@@ -110,6 +143,7 @@ else
         count="$(jq '.items | length' <<<"$page_json")"
         [[ "$count" -eq 0 ]] && break
         append_page <<<"$page_json" >> "$ENTRIES"
+        write_bodies <<<"$page_json"
         pages="$(jq -r '.pages // 1' <<<"$page_json")"
         [[ "$MAX_PAGES" -gt 0 && "$page" -ge "$MAX_PAGES" ]] && break
         [[ "$page" -ge "$pages" ]] && break

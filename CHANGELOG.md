@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `scripts/gridpane-changelog.sh`: the GridPane changelog half of the refresh
+  loop. `check` (exit 3 on new entries), `refresh` (dated snapshot with entry
+  text in the gitignored `out/gridpane-changelog-cache/`, count guard, publishes
+  the committed digest only when the entry set changed), `new`, `affected` (each
+  new entry mapped to the densest skill files for the topics its text matches,
+  with the release date read from the entry), `show`, `status` and `prune`.
+  Topics live in `skills/gridpane-tooling/references/changelog-topics.tsv`.
+  Offline test: `tests/scripts/test_changelog_cli.sh` (run in CI).
+- `scrape-changelog.sh --bodies DIR`: entry text, markup stripped, one file per
+  entry, for keyword matching. The committed digest is unchanged.
+- `gridpane-kb-weekly.sh` adds a "GridPane changelog" section to the weekly
+  report, with its own baseline (`state/changelog-baseline.json`, seeded from the
+  committed digest). New entries alone send the report; a changelog failure is
+  reported, never fatal, and keeps its baseline. `--no-changelog`,
+  `--changelog-cli` and `--changelog-cache` options.
+- `gridpane-kb-refresh` covers the changelog: §"The changelog" workflow,
+  pipeline reference, gotchas (posted date is not release date; topic matches are
+  hints) and trigger prompts.
+
 - `kb-changes/`: one diff file per article per interval, linked from
   `KB-CHANGES.md`. A changed article gets the hunks that moved, a hash-only change
   says so, and a new article is a stub — no article body is ever committed. The

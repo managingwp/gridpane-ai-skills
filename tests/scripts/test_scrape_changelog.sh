@@ -64,4 +64,13 @@ ok "empty tags serialize as []"
 "$SCRAPER" --help >/dev/null || fail "--help did not exit 0"
 ok "--help exits 0"
 
+# --bodies writes one plain-text file per entry, markup stripped.
+"$SCRAPER" --changelog-json "$WORK/page.json" --out "$WORK/m2.json" --bodies "$WORK/bodies" 2>/dev/null
+[[ -f "$WORK/bodies/aaa.txt" && -f "$WORK/bodies/bbb.txt" ]] || fail "--bodies wrote no entry files"
+grep -q '^# Newer entry' "$WORK/bodies/bbb.txt" || fail "entry text lacks its title"
+grep -q '<p>' "$WORK/bodies/bbb.txt" && fail "entry text still carries markup"
+cmp -s <(jq -S 'del(.fetched_at)' "$M") <(jq -S 'del(.fetched_at)' "$WORK/m2.json") \
+    || fail "--bodies changed the digest"
+ok "--bodies writes stripped entry text and leaves the digest unchanged"
+
 printf 'All scrape-changelog tests passed.\n'

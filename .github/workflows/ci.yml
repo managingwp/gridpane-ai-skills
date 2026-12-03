@@ -48,3 +48,4 @@ jobs:
           ./tests/scripts/test_gp_api.sh
           ./tests/scripts/test_scrape_docs.sh
           ./tests/scripts/test_scrape_changelog.sh
+          ./tests/scripts/test_changelog_cli.sh
