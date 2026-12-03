@@ -1,9 +1,9 @@
 ---
 name: gridpane-kb-refresh
 description: >-
-  Use to scrape the GridPane Knowledge Base and update the skills that cite it:
-  detect drift, index a snapshot, find the files a changed article affects, then
-  re-verify.
+  Use to refresh the GridPane KB and changelog and update the skills they affect:
+  detect drift, snapshot, find the files a changed article or new changelog entry
+  touches, then re-verify.
 ---
 
 # gridpane-kb-refresh
@@ -127,6 +127,60 @@ scripts/lint-skills.sh
 Then add the CHANGELOG entry and commit. The commit is the record: name the
 articles that changed and the files they affected.
 
+## The changelog
+
+The KB says how GridPane works; the changelog at
+https://roadmap.gridpane.com/changelog says when that changed, and usually says it
+before the KB article is edited. Run this half after the KB half, every time.
+`scripts/gridpane-changelog.sh` drives `scrape-changelog.sh` with the same shape
+and exit codes as the KB wrapper. Its commands and output are in
+`references/pipeline.md` §"Changelog".
+
+```bash
+# [READ] One request. Exit 0 = nothing new, 3 = entries the baseline lacks.
+scripts/gridpane-changelog.sh check
+```
+
+```bash
+# [WRITE] Index every page (digest + entry text) into the gitignored
+# out/gridpane-changelog-cache/<date>/, then publish the tracked digest
+# skills/gridpane-tooling/references/changelog-manifest.json if the entry set
+# changed. Blast radius: one tracked file. Rollback:
+#   git checkout -- skills/gridpane-tooling/references/changelog-manifest.json
+scripts/gridpane-changelog.sh refresh
+```
+
+```bash
+# [READ] Each new entry, the topics its text matches, and the densest skill
+# files per topic (entry_id, topic, file:line, hits). --json for machines.
+scripts/gridpane-changelog.sh affected
+
+# [READ] Read one entry before acting on it.
+scripts/gridpane-changelog.sh show ENTRY_ID
+```
+
+The baseline is the digest committed at `HEAD`, so `new` and `affected` keep
+showing the entries of an uncommitted refresh until you commit it. For each new
+entry:
+
+1. **Read it** with `show`. Most entries are bug fixes that change no fact a skill
+   states; those need nothing.
+2. **If it changes something a skill states** (a default, a path, a `gp` flag, a
+   supported version, a new or removed feature), confirm it against the KB article
+   or a maintainer-supplied server capture first. A changelog line is the lead, not
+   the source. If neither confirms it, record it under `## Unverified` and in
+   `OPEN-QUESTIONS.md` instead of editing the instruction.
+3. **Edit only the files `affected` named** for that topic, re-stamp their
+   `Last verified`, and add a `sources.md` line naming the entry's title and release
+   date (entries have no deep link; `id` is the stable key).
+4. **An `unmapped` entry that matters** means the topic map missed it: add or widen
+   a row in `skills/gridpane-tooling/references/changelog-topics.tsv` in the same
+   commit.
+
+Commit the refreshed digest with the edits, so the next run's baseline moves.
+Like the KB, an unattended run may refresh, map and commit the digest, but a
+change that alters more than a citation is a human decision.
+
 ## Verify
 
 A refresh is correct when all three hold:
@@ -137,6 +191,8 @@ A refresh is correct when all three hold:
   every one of those lines is in a file you edited or consciously left alone.
 - `scripts/lint-skills.sh` passes, and each edited file's `Last verified` date is
   today's.
+- `scripts/gridpane-changelog.sh new` prints nothing once the refreshed digest is
+  committed: every new entry was read and either acted on or judged irrelevant.
 
 ## Rollback
 
@@ -170,6 +226,17 @@ A refresh is correct when all three hold:
 - **No KB prose in `skills/`.** The licence question for redistributing article
   text is unresolved (`OPEN-QUESTIONS.md` §"KB text snapshots"). Cite the URL and
   write the fact in our own words.
+- **A changelog entry's posted date is not its release date.** GridPane sometimes
+  posts weeks of releases at once (42 entries on 2026-12-03, released from
+  2026-10-01 on), so `published_at` is the posting time. `affected` reads the
+  release date from the entry text into `released`; use that.
+- **Topic matches are hints.** `affected` matches keywords, so a topic hit means
+  "look here", not "this file is wrong". The broad topics (database, backups) hit
+  most skills; `--top N` keeps the densest files per topic, and `sources.md` is
+  left out because it matches everything.
+- **No changelog prose in `skills/` either.** Entry text stays in the gitignored
+  cache, the committed digest carries metadata only, and a fact learned from an
+  entry is written in our own words.
 - **`search` is not part of the loop.** It reads the live KB for one query and
   never touches the cache; use it to find which article a fact came from, not to
   refresh.
@@ -182,7 +249,12 @@ A refresh is correct when all three hold:
   schema and date model (verified 2026-10-21).
 - GridPane KB REST feed — https://gridpane.com/wp-json/wp/v2/kb (387 posts at the
   last full index, 2026-10-21).
+- `scripts/gridpane-changelog.sh`, `skills/gridpane-tooling/scripts/scrape-changelog.sh`
+  and `skills/gridpane-tooling/references/changelog-topics.tsv` — the changelog
+  half (read 2026-12-03).
+- GridPane changelog — https://roadmap.gridpane.com/changelog (533 entries at the
+  last full index, 2026-12-03).
 - `AGENTS.md` §"Refreshing KB facts" and `plans/implemented/20261106-kb-refresh-workflow.md`
   — the procedure this skill packages.
 
-Last verified: 2026-11-06
+Last verified: 2026-12-03

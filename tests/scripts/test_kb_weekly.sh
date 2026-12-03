@@ -82,6 +82,44 @@ exit 7
 SH
 chmod +x "$WORK/scraper-fail.sh"
 
+# Fixture changelog CLI: refresh writes one snapshot, affected prints
+# FIXTURE_CL_NEW new entries mapped to one skill file. FIXTURE_CL_FAIL=1 makes
+# refresh fail. Never touches the network.
+cat > "$WORK/changelog.sh" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+cmd="${1:?command}"; shift
+cache=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --cache) cache="${2:?}"; shift 2 ;;
+        --prev-manifest|--skills) shift 2 ;;
+        *) shift ;;
+    esac
+done
+n="${FIXTURE_CL_NEW:-0}"
+case "$cmd" in
+    refresh)
+        [[ "${FIXTURE_CL_FAIL:-0}" -eq 1 ]] && { printf 'fixture changelog failure\n' >&2; exit 1; }
+        mkdir -p "$cache/2026-01-02"
+        jq -n --argjson n "$n" '{source: "fixture", fetched_at: "2026-01-02T00:00:00Z",
+            entries: [range($n) | {id: "cl-\(.)", title: "Fixture release v\(.)",
+                published_at: "2026-01-02T00:00:00Z", tags: ["Fixed"]}]} | .count = (.entries | length)' \
+            > "$cache/2026-01-02/manifest.json"
+        ;;
+    affected)
+        jq -n --argjson n "$n" '{baseline: "2026-01-01T00:00:00Z", snapshot: "2026-01-02",
+            counts: {entries: $n, mapped: $n, unmapped: 0, references: $n, files: (if $n > 0 then 1 else 0 end)},
+            entries: [range($n) | {id: "cl-\(.)", title: "Fixture release v\(.)",
+                published_at: "2026-01-02T00:00:00Z", released: "January 2nd 2026",
+                tags: ["Fixed"], has_text: true, topics: ["wp-cli"],
+                refs: [{topic: "wp-cli", file: "skills/gridpane-wordpress/SKILL.md", line: 4, hits: 9}]}]}'
+        ;;
+    *) exit 2 ;;
+esac
+SH
+chmod +x "$WORK/changelog.sh"
+
 # Fixture transport: records the subject and body where a real send would land.
 cat > "$WORK/email.sh" <<'SH'
 #!/usr/bin/env bash
@@ -132,10 +170,13 @@ run_weekly() {
     RUN_OUT=""
     RUN_ERR=""
     if RUN_OUT="$(FIXTURE_MANIFEST="$manifest" FIXTURE_CALLS="$SCRAPER_CALLS" \
+            FIXTURE_CL_NEW="${FIXTURE_CL_NEW:-0}" FIXTURE_CL_FAIL="${FIXTURE_CL_FAIL:-0}" \
             FIXTURE_SENT="$SENT" FIXTURE_EMAIL_EXIT="${FIXTURE_EMAIL_EXIT:-0}" \
             "$RUNNER" --state "$STATE" --cache "$CACHE" \
             --scraper "$WORK/scraper.sh" --seed-manifest "$SEEDED_BASELINE" \
-            --email-script "$WORK/email.sh" "$@" 2>"$WORK/stderr")"; then
+            --email-script "$WORK/email.sh" \
+            --changelog-cli "$WORK/changelog.sh" --changelog-cache "$CACHE/changelog" \
+            "$@" 2>"$WORK/stderr")"; then
         RUN_STATUS=0
     else
         RUN_STATUS=$?
@@ -246,6 +287,72 @@ run_weekly "$BASE"
 grep -q 'no-change' "$STATE/last-run.json" \
     || fail "an unchanged run did not record no-change"
 ok "an unchanged KB stays silent"
+
+# --- changelog: new entries with an unchanged KB ----------------------------
+
+reset
+mkdir -p "$STATE"
+cp "$BASE" "$STATE/baseline-manifest.json"
+FIXTURE_CL_NEW=2 run_weekly "$BASE" --json
+[[ "$RUN_STATUS" -eq 0 ]] || fail "a changelog-only run exited $RUN_STATUS: $RUN_ERR"
+[[ "$(mail_count)" -eq 1 ]] || fail "new changelog entries sent $(mail_count) mails, expected 1"
+grep -q '2 changelog entries' "$SENT/subjects" \
+    || fail "the subject does not count changelog entries: $(cat "$SENT/subjects")"
+grep -q '0 article(s)' "$SENT/subjects" \
+    && fail "the subject claims KB articles when none changed: $(cat "$SENT/subjects")"
+body="$(cat "$SENT/body")"
+grep -q 'GridPane changelog' <<<"$body" || fail "the report has no changelog section"
+grep -q 'Fixture release v1' <<<"$body" || fail "the report does not list the new entry"
+grep -q 'January 2nd 2026' <<<"$body" || fail "the report does not show the release date"
+grep -q 'wp-cli: skills/gridpane-wordpress/SKILL.md:4' <<<"$body" \
+    || fail "the report does not name the skill file the topic touches"
+grep -q "show ID --cache $CACHE/changelog --snapshot 2026-01-02" <<<"$body" \
+    || fail "the show command does not name the weekly cache and snapshot: $(grep 'show ID' <<<"$body")"
+jq -e '.changelog == 2' <<<"$RUN_OUT" >/dev/null || fail "the summary does not count the entries: $RUN_OUT"
+jq -e '.count == 2' "$STATE/changelog-baseline.json" >/dev/null \
+    || fail "a delivered report did not advance the changelog baseline"
+jq -e '.changelog.status == "ok" and .changelog.new == 2' "$STATE/last-run.json" >/dev/null \
+    || fail "last-run.json does not record the changelog half"
+ok "new changelog entries alone send a report and advance the changelog baseline"
+
+# Every entry is listed, however many: the baseline moves past all of them.
+reset
+mkdir -p "$STATE"
+cp "$BASE" "$STATE/baseline-manifest.json"
+FIXTURE_CL_NEW=45 run_weekly "$BASE"
+[[ "$RUN_STATUS" -eq 0 ]] || fail "a 45-entry changelog run exited $RUN_STATUS: $RUN_ERR"
+[[ "$(grep -c '^  January 2nd 2026  Fixture release v' "$SENT/body")" -eq 45 ]] \
+    || fail "the report did not list all 45 entries"
+grep -q 'more entries' "$SENT/body" && fail "the report still truncates the entry list"
+ok "the report lists every new changelog entry"
+
+# --- changelog failure is reported, not fatal --------------------------------
+
+reset
+mkdir -p "$STATE"
+cp "$BASE" "$STATE/baseline-manifest.json"
+FIXTURE_CL_FAIL=1 run_weekly "$BASE"
+[[ "$RUN_STATUS" -eq 0 ]] || fail "a changelog failure failed the run ($RUN_STATUS): $RUN_ERR"
+[[ "$(mail_count)" -eq 1 ]] || fail "a changelog failure sent $(mail_count) mails, expected 1"
+grep -q 'changelog check failed' "$SENT/subjects" \
+    || fail "the subject does not flag the changelog failure: $(cat "$SENT/subjects")"
+grep -q 'fixture changelog failure' "$SENT/body" \
+    || fail "the report does not carry the failure detail"
+seed_count="$(jq '.count' "$REPO_ROOT/skills/gridpane-tooling/references/changelog-manifest.json")"
+jq -e --argjson c "$seed_count" '.count == $c' "$STATE/changelog-baseline.json" >/dev/null \
+    || fail "a failed changelog check moved its baseline off the seed"
+ok "a changelog failure is reported and keeps the changelog baseline"
+
+# --- --no-changelog ----------------------------------------------------------
+
+reset
+mkdir -p "$STATE"
+cp "$BASE" "$STATE/baseline-manifest.json"
+FIXTURE_CL_NEW=3 run_weekly "$BASE" --no-changelog
+[[ "$RUN_STATUS" -eq 0 && "$(mail_count)" -eq 0 ]] \
+    || fail "--no-changelog still reported changelog entries"
+[[ ! -f "$STATE/changelog-baseline.json" ]] || fail "--no-changelog seeded a changelog baseline"
+ok "--no-changelog skips the changelog half"
 
 # --- scrape failure ---------------------------------------------------------
 

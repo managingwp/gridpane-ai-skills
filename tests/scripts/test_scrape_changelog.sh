@@ -64,4 +64,26 @@ ok "empty tags serialize as []"
 "$SCRAPER" --help >/dev/null || fail "--help did not exit 0"
 ok "--help exits 0"
 
+# --bodies writes one plain-text file per entry, markup stripped.
+"$SCRAPER" --changelog-json "$WORK/page.json" --out "$WORK/m2.json" --bodies "$WORK/bodies" 2>/dev/null
+[[ -f "$WORK/bodies/aaa.txt" && -f "$WORK/bodies/bbb.txt" ]] || fail "--bodies wrote no entry files"
+grep -q '^# Newer entry' "$WORK/bodies/bbb.txt" || fail "entry text lacks its title"
+grep -q '<p>' "$WORK/bodies/bbb.txt" && fail "entry text still carries markup"
+cmp -s <(jq -S 'del(.fetched_at)' "$M") <(jq -S 'del(.fetched_at)' "$WORK/m2.json") \
+    || fail "--bodies changed the digest"
+ok "--bodies writes stripped entry text and leaves the digest unchanged"
+
+# --strict refuses a full run short of the API's reported total.
+jq '.total = 99' "$WORK/page.json" > "$WORK/short-total.json"
+"$SCRAPER" --changelog-json "$WORK/short-total.json" --out "$WORK/m3.json" 2>/dev/null \
+    || fail "without --strict a short run should still succeed"
+if "$SCRAPER" --strict --changelog-json "$WORK/short-total.json" --out "$WORK/m4.json" 2>"$WORK/strict.err"; then
+    fail "--strict accepted fewer entries than the API total"
+fi
+grep -q 'API reports 99' "$WORK/strict.err" || fail "--strict did not explain the refusal"
+[[ ! -s "$WORK/m4.json" ]] || fail "--strict wrote a partial digest"
+"$SCRAPER" --strict --changelog-json "$WORK/page.json" --out "$WORK/m5.json" 2>/dev/null \
+    || fail "--strict refused a complete run"
+ok "--strict refuses a run short of the API total and accepts a complete one"
+
 printf 'All scrape-changelog tests passed.\n'
